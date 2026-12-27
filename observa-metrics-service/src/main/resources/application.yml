@@ -1,0 +1,91 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: observa-metrics-service
+
+  # PostgreSQL for server registry
+  datasource:
+    url: jdbc:postgresql://localhost:5432/observa_metrics
+    username: observa_user
+    password: observa_pass
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  # Kafka
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: metrics-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+
+  # Redis Cache
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2000ms
+
+# InfluxDB Configuration
+influxdb:
+  url: http://localhost:8087
+  token: observa-influxdb-token-2026
+  org: observa
+  bucket: observa-metrics
+
+# Prometheus scraping interval
+prometheus:
+  scrape-interval: 15s
+
+# JWT (for validating tokens from gateway)
+jwt:
+  secret: b2JzZXJ2YS1zdXBlci1zZWNyZXQtand0LWtleS0yMDI2LXdyZXhoYW0tdW5pdmVyc2l0eQ==
+
+# Actuator + Prometheus metrics
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+# Swagger
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+# WebSocket
+websocket:
+  allowed-origins: "http://localhost:4200"
+
+logging:
+  level:
+    com.observa.metrics: DEBUG

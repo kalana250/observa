@@ -1,0 +1,235 @@
+version: '3.8'
+
+services:
+
+  # ================================
+  # DATABASES
+  # ================================
+
+  # PostgreSQL - Main Database
+  observa-postgres:
+    image: postgres:15
+    container_name: observa-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: observa_user
+      POSTGRES_PASSWORD: observa_pass
+      POSTGRES_MULTIPLE_DATABASES: observa_auth,observa_metrics,observa_alerts,observa_containers
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init-databases.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - observa-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U observa_user"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # MongoDB - Log Storage
+  observa-mongodb:
+    image: mongo:7
+    container_name: observa-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: observa_user
+      MONGO_INITDB_ROOT_PASSWORD: observa_pass
+      MONGO_INITDB_DATABASE: observa_logs
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+    networks:
+      - observa-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # InfluxDB - Time Series Metrics
+  observa-influxdb:
+    image: influxdb:2.7
+    container_name: observa-influxdb
+    restart: unless-stopped
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: observa_user
+      DOCKER_INFLUXDB_INIT_PASSWORD: observa_pass
+      DOCKER_INFLUXDB_INIT_ORG: observa
+      DOCKER_INFLUXDB_INIT_BUCKET: observa-metrics
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: observa-influxdb-token-2026
+    ports:
+      - "8087:8086"
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    networks:
+      - observa-network
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Redis - Caching
+  observa-redis:
+    image: redis:7-alpine
+    container_name: observa-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - observa-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ================================
+  # MESSAGE QUEUE
+  # ================================
+
+  # Zookeeper
+  observa-zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: observa-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - observa-network
+
+  # Kafka
+  observa-kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: observa-kafka
+    restart: unless-stopped
+    depends_on:
+      - observa-zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: observa-zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: true
+      KAFKA_LOG_RETENTION_HOURS: 168
+    ports:
+      - "9092:9092"
+    networks:
+      - observa-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Kafka UI (Very helpful for debugging)
+  observa-kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: observa-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      - observa-kafka
+    environment:
+      KAFKA_CLUSTERS_0_NAME: observa-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: observa-kafka:9092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: observa-zookeeper:2181
+    ports:
+      - "9093:8080"
+    networks:
+      - observa-network
+
+  # ================================
+  # MONITORING STACK
+  # ================================
+
+  # Prometheus
+  observa-prometheus:
+    image: prom/prometheus:latest
+    container_name: observa-prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    networks:
+      - observa-network
+
+  # Grafana
+  observa-grafana:
+    image: grafana/grafana:latest
+    container_name: observa-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: observa123
+      GF_USERS_ALLOW_SIGN_UP: false
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+    networks:
+      - observa-network
+    depends_on:
+      - observa-prometheus
+
+  # Node Exporter (Server Metrics)
+  observa-node-exporter:
+    image: prom/node-exporter:latest
+    container_name: observa-node-exporter
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    networks:
+      - observa-network
+
+  # cAdvisor (Container Metrics)
+  observa-cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: observa-cadvisor
+    restart: unless-stopped
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:rw
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    ports:
+      - "8088:8080"
+    networks:
+      - observa-network
+
+# ================================
+# NETWORKS
+# ================================
+networks:
+  observa-network:
+    driver: bridge
+
+# ================================
+# VOLUMES
+# ================================
+volumes:
+  postgres-data:
+  mongodb-data:
+  influxdb-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:

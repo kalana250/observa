@@ -1,0 +1,57 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: observa-log-service
+
+  # MongoDB + Redis under ONE 'data' block
+  data:
+    mongodb:
+      uri: mongodb://observa_user:observa_pass@localhost:27017/observa_logs?authSource=admin
+      database: observa_logs
+    redis:
+      host: localhost
+      port: 6379
+
+  # Kafka
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: log-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+
+# JWT
+jwt:
+  secret: b2JzZXJ2YS1zdXBlci1zZWNyZXQtand0LWtleS0yMDI2LXdyZXhoYW0tdW5pdmVyc2l0eQ==
+
+# Log retention (days)
+log:
+  retention-days: 30
+  max-search-results: 1000
+
+# Swagger
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+logging:
+  level:
+    com.observa.log: DEBUG

@@ -1,0 +1,118 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: observa-api-gateway
+
+  docker:
+    compose:
+      enabled: false
+
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            # ========================
+            # AUTH SERVICE
+            # ========================
+            - id: auth-service
+              uri: http://localhost:8081
+              predicates:
+                - Path=/api/auth/**
+
+            # ========================
+            # METRICS SERVICE
+            # ========================
+            - id: metrics-service
+              uri: http://localhost:8082
+              predicates:
+                - Path=/api/metrics/**
+
+            # ========================
+            # ALERT SERVICE
+            # ========================
+            - id: alert-service
+              uri: http://localhost:8083
+              predicates:
+                - Path=/api/alerts/**
+
+            # ========================
+            # LOG SERVICE
+            # ========================
+            - id: log-service
+              uri: http://localhost:8084
+              predicates:
+                - Path=/api/logs/**
+
+            # ========================
+            # CONTAINER SERVICE
+            # ========================
+            - id: container-service
+              uri: http://localhost:8085
+              predicates:
+                - Path=/api/containers/**
+
+            # ========================
+            # ML SERVICE
+            # ========================
+            - id: ml-service
+              uri: http://localhost:8086
+              predicates:
+                - Path=/api/ml/**
+
+            # ========================
+            # CI/CD SERVICE
+            # ========================
+            - id: cicd-service
+              uri: http://localhost:8090
+              predicates:
+                - Path=/api/cicd/**
+
+            # ========================
+            # K8S SERVICE
+            # ========================
+            - id: kubernetes-service
+              uri: http://localhost:8091
+              predicates:
+                - Path=/api/kubernetes/**
+
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:4200"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
+
+# JWT Configuration
+jwt:
+  secret: b2JzZXJ2YS1zdXBlci1zZWNyZXQtand0LWtleS0yMDI2LXdyZXhoYW0tdW5pdmVyc2l0eQ==
+  expiration: 86400000
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      access: unrestricted
+
+# Logging
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    com.observa.apigateway: DEBUG

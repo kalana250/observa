@@ -1,0 +1,81 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: observa-cicd-service
+
+  docker:
+    compose:
+      enabled: false
+
+  # PostgreSQL Database
+  datasource:
+    url: jdbc:postgresql://localhost:5432/observa_cicd
+    username: observa_user
+    password: observa_pass
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 30000
+
+  # JPA Configuration
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        enable_lazy_load_no_trans: true
+
+  # Kafka Configuration
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: cicd-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+
+# JWT Configuration
+jwt:
+  secret: b2JzZXJ2YS1zdXBlci1zZWNyZXQtand0LWtleS0yMDI2LXdyZXhoYW0tdW5pdmVyc2l0eQ==
+  expiration: 86400000
+
+# Webhook Configuration
+webhook:
+  github:
+    secret: observa-github-webhook-secret
+  jenkins:
+    enabled: true
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+# Swagger
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.observa.cicdservice: DEBUG
